@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+:root{
+  --ink:#1a1f1a;--paper:#f3efe3;--paper-2:#ebe5d4;--forest:#1c3a2e;--forest-soft:#2c5341;
+  --gold:#c5912b;--gold-soft:#e0b85a;--rust:#a8502e;--line:#d6cfbb;--muted:#6b6657;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:'Archivo',sans-serif;line-height:1.5;
+  background-image:radial-gradient(circle at 12% 6%,rgba(197,145,43,.06),transparent 40%),radial-gradient(circle at 88% 94%,rgba(28,58,46,.07),transparent 45%);
+  min-height:100vh;padding:30px 16px 90px}
+.wrap{max-width:980px;margin:0 auto}
+header{margin-bottom:14px;border-bottom:2px solid var(--ink);padding-bottom:20px}
+.eyebrow{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:10px}
+h1{font-family:'Fraunces',serif;font-size:clamp(28px,5vw,50px);line-height:1;font-weight:600;letter-spacing:-.01em}
+h1 em{font-style:italic;color:var(--forest)}
+.sub{margin-top:13px;max-width:600px;color:var(--muted);font-size:15px}
+
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:22px 0 6px;position:sticky;top:0;background:var(--paper);padding:8px 0;z-index:20;border-bottom:1px solid var(--line)}
+nav.tabs button{font-family:inherit;font-weight:600;font-size:13px;border:1.5px solid var(--ink);background:var(--paper-2);color:var(--muted);padding:8px 15px;border-radius:30px;cursor:pointer;transition:.15s}
+nav.tabs button.on{background:var(--forest);color:var(--paper)}
+
+.page{display:none}
+.page.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+section{margin-top:22px}
+.card{background:var(--paper-2);border:1.5px solid var(--ink);border-radius:14px;padding:22px;box-shadow:5px 5px 0 var(--ink)}
+.card+.card{margin-top:18px}
+.card-title{font-family:'Fraunces',serif;font-size:22px;font-weight:600;display:flex;align-items:baseline;gap:11px;margin-bottom:16px}
+.card-title .n{font-size:13px;font-family:'Archivo';background:var(--forest);color:var(--paper);width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-weight:700}
+
+.field{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px dashed var(--line);gap:14px}
+.field:last-child{border-bottom:none}
+.field label{font-size:14.5px;font-weight:500}
+.field .hint{font-size:11.5px;color:var(--muted);display:block;font-weight:400;margin-top:2px}
+.money-in{position:relative;display:flex;align-items:center}
+.money-in span.sym{position:absolute;left:12px;color:var(--muted);font-weight:600;pointer-events:none}
+input[type=number],input[type=text],input[type=email],input[type=password],input[type=date],select{
+  font-family:inherit;font-size:14.5px;font-weight:600;padding:9px 10px;
+  border:1.5px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+input[type=number]{width:118px;padding-left:24px;text-align:right}
+input:focus,select:focus{outline:none;border-color:var(--forest)}
+select{
+  appearance:none;-webkit-appearance:none;
+  background-color:var(--paper);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231a1f1a' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center;background-size:11px 7px;
+  padding-right:30px;cursor:pointer;transition:.15s}
+select:hover{border-color:var(--muted)}
+select:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231c3a2e' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+/* custom combo dropdown */
+.combo-wrap{position:relative}
+.combo-list{
+  position:absolute;top:calc(100% + 5px);left:0;min-width:100%;
+  background:var(--paper);border:1.5px solid var(--ink);border-radius:10px;
+  box-shadow:4px 4px 0 var(--ink);list-style:none;z-index:100;
+  display:none;overflow:hidden;max-height:230px;overflow-y:auto}
+.combo-list.open{display:block;animation:fade .12s ease}
+.combo-list li{
+  padding:10px 15px;font-size:14px;font-weight:600;cursor:pointer;
+  border-bottom:1px solid var(--line);color:var(--ink);transition:.1s}
+.combo-list li:last-child{border-bottom:none}
+.combo-list li:hover,.combo-list li.combo-active{background:var(--forest);color:var(--paper)}
+
+.total-line{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:13px;border-top:2px solid var(--ink)}
+.total-line .lbl{font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.05em}
+.total-line .val{font-family:'Fraunces',serif;font-size:28px;font-weight:600}
+
+.surplus-banner{background:var(--forest);color:var(--paper);border-radius:14px;padding:20px 22px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;box-shadow:5px 5px 0 var(--gold);margin-top:18px}
+.surplus-banner .t{font-size:12px;text-transform:uppercase;letter-spacing:.14em;opacity:.8}
+.surplus-banner .big{font-family:'Fraunces',serif;font-size:clamp(34px,7vw,52px);font-weight:600;line-height:1}
+.surplus-banner .note{font-size:13px;opacity:.85;max-width:240px}
+
+.alloc-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:18px}
+@media(max-width:620px){.alloc-grid{grid-template-columns:1fr}}
+.bucket{border:1.5px solid var(--ink);border-radius:12px;padding:15px;background:var(--paper)}
+.bucket .top{display:flex;align-items:center;gap:9px;margin-bottom:4px}
+.dot{width:13px;height:13px;border-radius:3px;flex:0 0 auto}
+.bucket h4{font-size:14.5px;font-weight:700;flex:1}
+.bucket .desc{font-size:12px;color:var(--muted);margin:6px 0 11px;min-height:28px}
+.bucket .ctl{display:flex;align-items:center;gap:10px}
+.bucket input[type=range]{flex:1;accent-color:var(--forest)}
+.bucket .amt{font-family:'Fraunces',serif;font-weight:600;font-size:18px;min-width:60px;text-align:right}
+
+.meter-wrap{margin-top:18px}
+.meter-head{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
+.meter{height:24px;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;display:flex;background:var(--paper)}
+.meter span{height:100%;transition:width .25s}
+.leftover{font-size:13px;margin-top:9px;font-weight:600}
+.leftover.ok{color:var(--forest-soft)}.leftover.over{color:var(--rust)}
+
+.add-row{display:grid;grid-template-columns:1.6fr 1fr auto;gap:8px;align-items:center;margin-bottom:14px}
+@media(max-width:600px){.add-row{grid-template-columns:1fr 1fr}.add-row .addbtn{grid-column:1/3}}
+.add-row input,.add-row select{width:100%;font-weight:500}
+.add-row .money-in{width:100%}
+.add-row .money-in input{width:100%;padding-left:24px;text-align:left}
+.addbtn{font-family:inherit;font-weight:700;font-size:14px;background:var(--forest);color:var(--paper);border:1.5px solid var(--ink);border-radius:8px;padding:10px 16px;cursor:pointer;white-space:nowrap}
+.addbtn:hover{background:var(--forest-soft)}
+
+.alloc-add-row{display:grid;grid-template-columns:1.6fr 1fr 1fr auto;gap:8px;align-items:center;margin-bottom:6px}
+@media(max-width:620px){.alloc-add-row{grid-template-columns:1fr 1fr}.alloc-add-row .addbtn{grid-column:1/3}}
+.alloc-add-row input,.alloc-add-row select{width:100%;font-weight:500}
+.alloc-add-row .money-in{width:100%}
+.alloc-add-row .money-in input{width:100%;padding-left:24px;text-align:left}
+
+.item-list{list-style:none;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:11px;padding:11px 13px;background:var(--paper);border:1.5px solid var(--line);border-radius:10px}
+.item .cdot{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.item .nm{font-weight:600;font-size:14.5px;flex:1}
+.item .ct{font-size:11.5px;color:var(--muted);background:var(--paper-2);padding:2px 9px;border-radius:20px;font-weight:600}
+.item .am{font-family:'Fraunces',serif;font-weight:600;font-size:16px}
+.item .del{border:none;background:none;color:var(--rust);font-size:18px;cursor:pointer;font-weight:700;line-height:1;padding:0 4px}
+.empty{color:var(--muted);font-size:13.5px;font-style:italic;padding:14px 4px}
+
+.stat-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:4px}
+@media(max-width:600px){.stat-row{grid-template-columns:1fr}}
+.stat{background:var(--paper);border:1.5px solid var(--ink);border-radius:12px;padding:15px 16px}
+.stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:600}
+.stat .v{font-family:'Fraunces',serif;font-size:27px;font-weight:600;margin-top:4px}
+.stat .v.green{color:var(--forest)}.stat .v.rust{color:var(--rust)}
+
+.chart-flex{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:680px){.chart-flex{grid-template-columns:1fr}}
+.chart-box{background:var(--paper);border:1.5px solid var(--ink);border-radius:12px;padding:16px}
+.chart-box h3{font-family:'Fraunces',serif;font-size:17px;font-weight:600;margin-bottom:10px}
+.legend{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:500;margin-top:10px}
+.legend .lg{display:flex;align-items:center;gap:8px}
+.legend i{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.legend .lv{margin-left:auto;font-family:'Fraunces';font-weight:600}
+
+.roth-grid{display:grid;grid-template-columns:1fr 1.2fr;gap:20px;align-items:center}
+@media(max-width:680px){.roth-grid{grid-template-columns:1fr}}
+.roth-controls .rc{margin-bottom:15px}
+.roth-controls label{font-size:13px;font-weight:600;display:flex;justify-content:space-between;margin-bottom:5px}
+.roth-controls label b{font-family:'Fraunces',serif;color:var(--forest);font-size:16px}
+.roth-controls input[type=range]{width:100%;accent-color:var(--gold)}
+.result-num{font-family:'Fraunces',serif;font-size:clamp(30px,6vw,44px);font-weight:600;color:var(--forest);line-height:1}
+.result-sub{font-size:13px;color:var(--muted);margin-top:6px}
+
+.milestones{display:flex;flex-direction:column;gap:10px}
+.ms{display:flex;align-items:center;gap:13px;padding:13px 15px;border:1.5px solid var(--ink);border-radius:11px;background:var(--paper)}
+.ms .num{font-family:'Fraunces';font-weight:700;color:var(--gold);font-size:22px;width:30px;flex:0 0 auto}
+.ms .txt{flex:1}.ms .txt b{font-size:15px}.ms .txt span{display:block;font-size:12.5px;color:var(--muted)}
+.ms .goal{font-family:'Fraunces';font-weight:600;font-size:18px}
+
+.takeaways{list-style:none;display:grid;gap:11px}
+.takeaways li{display:flex;gap:12px;font-size:14.5px;align-items:flex-start}
+.takeaways .k{font-family:'Fraunces',serif;font-weight:700;color:var(--gold);font-size:18px;flex:0 0 auto}
+.disclaimer{margin-top:26px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:15px;line-height:1.6}
+
+.nw-add{display:grid;grid-template-columns:repeat(5,1fr) auto;gap:11px;align-items:end}
+@media(max-width:760px){.nw-add{grid-template-columns:1fr 1fr}.nw-add .addbtn{grid-column:1/3}}
+.nw-add label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);display:block;margin-bottom:5px}
+.nw-add input[type=number],.nw-add input[type=date]{width:100%}
+.nw-add .addbtn{height:40px}
+.nw-change{font-size:14px;font-weight:600;margin-top:6px}
+.nw-change.up{color:var(--forest-soft)}.nw-change.down{color:var(--rust)}
+.nw-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:620px){.nw-grid{grid-template-columns:1fr}}
+.chart-box.mini h4{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;margin-bottom:0}
+.chart-box.mini h4 .cur{font-family:'Fraunces';font-weight:600;font-size:15px;margin-left:auto;color:var(--forest)}
+
+.saved-tag{font-size:11.5px;color:var(--forest-soft);font-weight:600;margin-left:10px;opacity:0;transition:.3s}
+.saved-tag.show{opacity:1}
+.backup-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:4px 0 0}
+.bkbtn{font-family:inherit;font-weight:600;font-size:12.5px;background:var(--paper-2);color:var(--ink);border:1.5px solid var(--ink);border-radius:30px;padding:7px 14px;cursor:pointer;transition:.15s}
+.bkbtn:hover{background:var(--forest);color:var(--paper)}
+.bkhint{font-size:11.5px;color:var(--muted);flex:1;min-width:180px}
+
+/* header layout */
+.header-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.user-badge{display:flex;align-items:center;gap:9px;margin-top:6px;flex-shrink:0}
+.user-photo{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ink);flex:0 0 auto}
+.user-email{font-size:12px;color:var(--muted);font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* login overlay */
+.login-overlay{position:fixed;inset:0;background:var(--paper);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px;overflow-y:auto;
+  background-image:radial-gradient(circle at 12% 6%,rgba(197,145,43,.06),transparent 40%),radial-gradient(circle at 88% 94%,rgba(28,58,46,.07),transparent 45%)}
+.login-box{max-width:440px;width:100%;padding:32px;background:var(--paper-2);border:1.5px solid var(--ink);border-radius:16px;box-shadow:6px 6px 0 var(--ink)}
+.login-box .l-title{font-family:'Fraunces',serif;font-size:clamp(24px,4vw,36px);font-weight:600;margin:10px 0 6px;line-height:1.1}
+.login-box .l-title em{font-style:italic;color:var(--forest)}
+.login-box .l-sub{color:var(--muted);font-size:13.5px;margin-bottom:22px}
+
+.auth-tabs{display:inline-flex;background:var(--paper);border:1.5px solid var(--ink);border-radius:40px;padding:4px;margin-bottom:22px}
+.auth-tabs button{border:none;background:none;font-family:inherit;font-weight:600;font-size:13px;padding:7px 18px;border-radius:30px;cursor:pointer;color:var(--muted);transition:.2s}
+.auth-tabs button.on{background:var(--forest);color:var(--paper)}
+
+.auth-field{margin-bottom:14px}
+.auth-field label{display:block;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px;color:var(--muted)}
+.auth-field input{width:100%;padding:10px 12px;font-size:14.5px}
+.auth-btn{width:100%;font-family:inherit;font-weight:700;font-size:15px;background:var(--forest);color:var(--paper);border:1.5px solid var(--ink);border-radius:8px;padding:13px;cursor:pointer;margin-top:6px;box-shadow:3px 3px 0 var(--ink);transition:.15s}
+.auth-btn:hover:not(:disabled){background:var(--forest-soft)}
+.auth-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.auth-error{background:#fdf0ed;border:1.5px solid var(--rust);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--rust);margin-bottom:14px;display:none}
+.auth-foot{font-size:12px;color:var(--muted);margin-top:12px;text-align:center}
+.auth-foot a{color:var(--forest);text-decoration:none;font-weight:600}
+.auth-foot a:hover{text-decoration:underline}
+
+/* bucket delete */
+.bucket-del{border:none;background:none;color:var(--muted);font-size:16px;cursor:pointer;font-weight:700;line-height:1;padding:0;transition:.15s}
+.bucket-del:hover{color:var(--rust)}
+
+/* hint class */
+.hint{font-size:11.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN OVERLAY ============ -->
+<div id="loginOverlay" class="login-overlay">
+  <div class="login-box">
+    <div class="eyebrow">Personal finance dashboard</div>
+    <div class="l-title"><em>Budget</em> Dashboard</div>
+    <p class="l-sub">Track every dollar, build real wealth.</p>
+
+    <div class="auth-tabs">
+      <button id="tabSignin" class="on" onclick="setAuthMode('signin')">Sign In</button>
+      <button id="tabSignup" onclick="setAuthMode('signup')">Create Account</button>
+    </div>
+
+    <div id="authError" class="auth-error"></div>
+
+    <div id="nameField" class="auth-field" style="display:none">
+      <label>Your first name</label>
+      <input type="text" id="authName" placeholder="e.g. Alex" autocomplete="given-name">
+    </div>
+    <div class="auth-field">
+      <label>Email</label>
+      <input type="email" id="authEmail" placeholder="you@email.com" autocomplete="email">
+    </div>
+    <div class="auth-field">
+      <label>Password</label>
+      <input type="password" id="authPassword" placeholder="••••••••" autocomplete="current-password">
+    </div>
+
+    <button class="auth-btn" id="authSubmit">Sign In</button>
+
+    <p class="auth-foot" id="resetRow">
+      <a href="#" id="resetLink">Forgot password?</a>
+    </p>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div class="wrap" id="appWrap" style="display:none">
+  <header>
+    <div class="eyebrow">Personal finance dashboard <span class="saved-tag" id="savedTag">✓ saved</span></div>
+    <div class="header-top">
+      <h1><span id="headerName">Your</span> <em>Money Dashboard</em></h1>
+      <div class="user-badge">
+        <img id="userPhoto" class="user-photo" src="" alt="" style="display:none">
+        <span id="userEmail" class="user-email"></span>
+        <button class="bkbtn" id="signOutBtn">Sign out</button>
+      </div>
+    </div>
+    <p class="sub">Your full picture in one place: income, fixed costs, subscriptions, spending, and the charts that show where it all goes. Everything saves automatically.</p>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="plan" class="on">The Plan</button>
+    <button data-tab="subs">Subscriptions</button>
+    <button data-tab="spend">Spending Log</button>
+    <button data-tab="charts">Charts</button>
+    <button data-tab="networth">Net Worth</button>
+    <button data-tab="goals">Goals &amp; Investing</button>
+  </nav>
+
+  <div class="backup-row" style="margin-top:16px">
+    <button class="bkbtn" id="exportBtn">⬇ Export backup</button>
+    <button class="bkbtn" id="importBtn">⬆ Import backup</button>
+    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+    <span class="bkhint">Local copy of your data — re-import on any device anytime.</span>
+  </div>
+
+  <!-- ============ PLAN ============ -->
+  <div class="page on" id="page-plan">
+
+    <!-- Income -->
+    <section class="card">
+      <div class="card-title"><span class="n">1</span> Money coming in</div>
+      <div class="add-row">
+        <div class="combo-wrap">
+          <input type="text" id="inc_name" placeholder="Income source (e.g. Salary, Freelance)" autocomplete="off">
+          <ul class="combo-list" id="inc_combo">
+            <li>Salary</li><li>Part-time Job</li><li>Freelance</li>
+            <li>Side Business</li><li>Rental Income</li><li>Investment Income</li>
+          </ul>
+        </div>
+        <div class="money-in"><span class="sym">$</span><input type="number" id="inc_amt" placeholder="0" min="0"></div>
+        <button class="addbtn" id="inc_add">Add</button>
+      </div>
+      <ul class="item-list" id="inc_list"></ul>
+      <div class="total-line"><span class="lbl">Total in</span><span class="val" id="totalIn">$0</span></div>
+    </section>
+
+    <!-- Fixed costs -->
+    <section class="card">
+      <div class="card-title"><span class="n">2</span> Fixed costs going out</div>
+      <div class="add-row">
+        <div class="combo-wrap">
+          <input type="text" id="cost_name" placeholder="Cost (e.g. Rent, Groceries)" autocomplete="off">
+          <ul class="combo-list" id="cost_combo">
+            <li>Rent / Mortgage</li><li>Groceries</li><li>Utilities</li>
+            <li>Phone Bill</li><li>Internet</li><li>Car Payment</li>
+            <li>Car Insurance</li><li>Health Insurance</li><li>Gas</li>
+            <li>Student Loan</li><li>Gym</li>
+          </ul>
+        </div>
+        <div class="money-in"><span class="sym">$</span><input type="number" id="cost_amt" placeholder="0" min="0"></div>
+        <button class="addbtn" id="cost_add">Add</button>
+      </div>
+      <ul class="item-list" id="cost_list"></ul>
+      <div class="field" style="margin-top:10px">
+        <label>Subscriptions total<span class="hint" style="display:block">Auto-pulled from the Subscriptions tab</span></label>
+        <div class="money-in" style="opacity:.7"><span class="sym">$</span><input type="number" id="subsTotal" value="0" readonly style="width:118px;padding-left:24px;text-align:right"></div>
+      </div>
+      <div class="total-line"><span class="lbl">Total out</span><span class="val" id="totalOut">$0</span></div>
+    </section>
+
+    <!-- Surplus banner -->
+    <section class="surplus-banner">
+      <div><div class="t">Left to put to work each month</div><div class="big" id="surplus">$0</div></div>
+      <p class="note">Your wealth-building fuel. Add savings goals below and drag to split it.</p>
+    </section>
+
+    <!-- Allocations -->
+    <section class="card">
+      <div class="card-title"><span class="n">3</span> Where it should go</div>
+      <div class="alloc-add-row">
+        <div class="combo-wrap">
+          <input type="text" id="alloc_name" placeholder="Goal (e.g. Emergency Fund, Roth IRA)" autocomplete="off">
+          <ul class="combo-list" id="alloc_combo">
+            <li>Emergency Fund</li><li>Roth IRA</li><li>401(k)</li>
+            <li>Savings</li><li>Stock Market</li><li>Vacation Fund</li>
+            <li>Debt Payoff</li><li>Down Payment</li>
+          </ul>
+        </div>
+        <div class="money-in"><span class="sym">$</span><input type="number" id="alloc_max" placeholder="max/mo" min="0"></div>
+        <select id="alloc_step">
+          <option value="5">$5 steps</option>
+          <option value="25" selected>$25 steps</option>
+          <option value="50">$50 steps</option>
+          <option value="100">$100 steps</option>
+        </select>
+        <button class="addbtn" id="alloc_add">Add</button>
+      </div>
+      <p class="hint" style="margin-bottom:4px">Set a monthly max, then use the slider to dial in exactly how much goes there.</p>
+      <div class="alloc-grid" id="alloc-grid"></div>
+      <div class="meter-wrap">
+        <div class="meter-head"><span>Allocated</span><span id="meterPct">0%</span></div>
+        <div class="meter" id="meter"></div>
+        <div class="leftover" id="leftover">Add income and costs above to see your surplus.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ SUBSCRIPTIONS ============ -->
+  <div class="page" id="page-subs">
+    <section class="card">
+      <div class="card-title"><span class="n">$</span> Recurring subscriptions</div>
+      <div class="add-row" style="grid-template-columns:1.6fr 1fr 1fr auto">
+        <input type="text" id="sub_name" placeholder="Name (e.g. Spotify)">
+        <div class="money-in"><span class="sym">$</span><input type="number" id="sub_amt" placeholder="0" style="width:100%;padding-left:24px;text-align:left"></div>
+        <select id="sub_cat">
+          <option>Streaming</option><option>Music</option><option>Software / tools</option>
+          <option>Phone</option><option>Gym / fitness</option><option>Cloud / storage</option><option>Other</option>
+        </select>
+        <button class="addbtn" id="sub_add">Add</button>
+      </div>
+      <ul class="item-list" id="sub_list"></ul>
+      <div class="total-line"><span class="lbl">Monthly subscriptions</span><span class="val" id="sub_total_display">$0</span></div>
+      <p class="hint" style="margin-top:10px">Rolls into "Total out" on the Plan tab automatically. Annual total: <b id="sub_annual">$0/yr</b> — the yearly number is always sobering.</p>
+    </section>
+  </div>
+
+  <!-- ============ SPENDING LOG ============ -->
+  <div class="page" id="page-spend">
+    <section class="card">
+      <div class="card-title"><span class="n">✎</span> Log your spending</div>
+      <div class="add-row" style="grid-template-columns:1.6fr 1fr 1fr auto">
+        <input type="text" id="tx_name" placeholder="What (e.g. groceries, gas)">
+        <div class="money-in"><span class="sym">$</span><input type="number" id="tx_amt" placeholder="0" style="width:100%;padding-left:24px;text-align:left"></div>
+        <select id="tx_cat">
+          <option>Food / dining</option><option>Transport / gas</option><option>Shopping</option>
+          <option>Entertainment</option><option>Health</option><option>Subscriptions</option>
+          <option>Personal care</option><option>Other</option>
+        </select>
+        <button class="addbtn" id="tx_add">Add</button>
+      </div>
+      <div style="margin-bottom:14px">
+        <input type="date" id="tx_date" style="font-size:14px">
+      </div>
+      <ul class="item-list" id="tx_list"></ul>
+      <div class="total-line"><span class="lbl">Logged this month</span><span class="val" id="tx_month_total">$0</span></div>
+    </section>
+  </div>
+
+  <!-- ============ CHARTS ============ -->
+  <div class="page" id="page-charts">
+    <section class="card">
+      <div class="card-title"><span class="n">◔</span> The picture</div>
+      <div class="stat-row">
+        <div class="stat"><div class="k">Total in / mo</div><div class="v green" id="s_in">$0</div></div>
+        <div class="stat"><div class="k">Total out / mo</div><div class="v rust" id="s_out">$0</div></div>
+        <div class="stat"><div class="k">Saving + investing / mo</div><div class="v" id="s_save">$0</div></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="chart-flex">
+        <div class="chart-box">
+          <h3>Where every dollar goes</h3>
+          <svg id="donut" viewBox="0 0 220 220" width="100%" style="max-height:240px"></svg>
+          <div class="legend" id="donutLegend"></div>
+        </div>
+        <div class="chart-box">
+          <h3>Spending by category</h3>
+          <svg id="bars" viewBox="0 0 300 240" width="100%"></svg>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="chart-box" style="border:none;padding:0">
+        <h3>Monthly spending trend</h3>
+        <p class="hint" style="margin-bottom:12px">Builds up as you log spending each month (subscriptions included).</p>
+        <svg id="trend" viewBox="0 0 600 220" width="100%"></svg>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ NET WORTH ============ -->
+  <div class="page" id="page-networth">
+    <section class="card">
+      <div class="card-title"><span class="n">↗</span> This week's snapshot</div>
+      <p class="hint" style="margin-bottom:16px">Every week, enter what each account is worth. It pre-fills last week's numbers so you just tweak them.</p>
+      <div class="nw-add">
+        <div><label>Week of</label><input type="date" id="nw_date"></div>
+        <div><label>Checking</label><div class="money-in"><span class="sym">$</span><input type="number" id="nw_checking" placeholder="0"></div></div>
+        <div><label>Savings</label><div class="money-in"><span class="sym">$</span><input type="number" id="nw_savings" placeholder="0"></div></div>
+        <div><label>Investing</label><div class="money-in"><span class="sym">$</span><input type="number" id="nw_investing" placeholder="0"></div></div>
+        <div><label>Roth IRA</label><div class="money-in"><span class="sym">$</span><input type="number" id="nw_roth" placeholder="0"></div></div>
+        <button class="addbtn" id="nw_add">Save</button>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span class="n">Σ</span> Total wealth</div>
+      <div class="result-num" id="nw_total_now">$0</div>
+      <div class="nw-change" id="nw_change">No snapshots yet.</div>
+      <div class="chart-box" style="margin-top:14px"><svg id="nw_total_chart" viewBox="0 0 600 240" width="100%"></svg></div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span class="n">▦</span> Each account over time</div>
+      <div class="nw-grid">
+        <div class="chart-box mini"><h4><span class="dot" style="background:#3a6ea5"></span>Checking<span class="cur" id="nw_chk_now">$0</span></h4><svg id="nw_chk_chart" viewBox="0 0 280 150" width="100%"></svg></div>
+        <div class="chart-box mini"><h4><span class="dot" style="background:#2e7d6b"></span>Savings<span class="cur" id="nw_sav_now">$0</span></h4><svg id="nw_sav_chart" viewBox="0 0 280 150" width="100%"></svg></div>
+        <div class="chart-box mini"><h4><span class="dot" style="background:#c5912b"></span>Investing<span class="cur" id="nw_inv_now">$0</span></h4><svg id="nw_inv_chart" viewBox="0 0 280 150" width="100%"></svg></div>
+        <div class="chart-box mini"><h4><span class="dot" style="background:#7d5a8c"></span>Roth IRA<span class="cur" id="nw_roth_now">$0</span></h4><svg id="nw_roth_chart" viewBox="0 0 280 150" width="100%"></svg></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span class="n">≡</span> Snapshot history</div>
+      <ul class="item-list" id="nw_history"></ul>
+    </section>
+  </div>
+
+  <!-- ============ GOALS & INVESTING ============ -->
+  <div class="page" id="page-goals">
+    <section class="card">
+      <div class="card-title"><span class="n">⛯</span> Emergency fund ladder</div>
+      <p class="hint" style="margin-bottom:14px">Your monthly essentials are about <b id="ms_essentials">$0</b>. Work through these rungs — each one means more financial breathing room.</p>
+      <div class="milestones" id="msList"></div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span class="n">4</span> What your Roth IRA becomes</div>
+      <div class="roth-grid">
+        <div class="roth-controls">
+          <div class="rc">
+            <label>Your current age <b id="lblAge">25</b></label>
+            <input type="range" id="ageSlider" min="16" max="65" step="1" value="25">
+          </div>
+          <div class="rc">
+            <label>Monthly into Roth <b id="lblContrib">$0</b></label>
+            <span class="hint">Set by your "Roth IRA" allocation in The Plan tab</span>
+          </div>
+          <div class="rc">
+            <label>Years invested <b id="lblYears">40</b></label>
+            <input type="range" id="years" min="5" max="50" step="1" value="40">
+          </div>
+          <div class="rc">
+            <label>Avg annual return <b id="lblRate">8%</b></label>
+            <input type="range" id="rate" min="4" max="11" step="0.5" value="8">
+          </div>
+          <div style="margin-top:18px"><div class="result-num" id="fv">$0</div><div class="result-sub" id="fvSub"></div></div>
+        </div>
+        <div>
+          <div class="chart-box"><svg id="chart" viewBox="0 0 400 240" width="100%" preserveAspectRatio="xMidYMid meet"></svg></div>
+          <div class="legend" style="flex-direction:row;gap:16px"><span class="lg"><i style="background:var(--gold-soft)"></i>What you put in</span><span class="lg"><i style="background:var(--forest)"></i>Growth</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><span class="n">★</span> Five principles that actually work</div>
+      <ul class="takeaways">
+        <li><span class="k">1</span><span><b>Emergency fund first.</b> Build $1,000 fast, then grow to 3–6 months of expenses in a high-yield savings account. This keeps you off credit cards when life surprises you.</span></li>
+        <li><span class="k">2</span><span><b>Capture every employer match.</b> A 401(k) match is an instant 50–100% return. Contribute at least enough to get all of it — no investment beats free money.</span></li>
+        <li><span class="k">3</span><span><b>Roth IRA, index funds.</b> If you're in a low tax bracket now, pay taxes today and let the growth be tax-free forever. FXAIX or VTI, automate it, don't touch it.</span></li>
+        <li><span class="k">4</span><span><b>Hunt the small leaks.</b> The Subscriptions tab exists because $12 here and $15 there quietly becomes hundreds a year. Review it quarterly.</span></li>
+        <li><span class="k">5</span><span><b>Keep spending flat when income rises.</b> Every raise is a wealth accelerator — but only if your lifestyle doesn't expand with it. Watch your net worth, not your salary.</span></li>
+      </ul>
+    </section>
+  </div>
+
+  <p class="disclaimer">Not licensed financial advice — these are estimates to help you think. Returns vary; 8% is a long-run historical average, not a guarantee. Roth IRA limit is $7,000/yr for 2025 ($7,500 if 50+). Your data is stored securely in Firebase.</p>
+</div><!-- end appWrap -->
+
+<script>
+// ─────────────────────────────────────────────────────────────────
+// FIREBASE CONFIG — replace with your project values
+// Firebase Console → Project Settings → Your apps → Config
+// ─────────────────────────────────────────────────────────────────
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyC_9bTdEg6nsvKp9iNx2iO3jjk8dFgB-58",
+  authDomain: "mybudget-7a891.firebaseapp.com",
+  projectId: "mybudget-7a891",
+  storageBucket: "mybudget-7a891.firebasestorage.app",
+  messagingSenderId: "779628614778",
+  appId: "1:779628614778:web:3deada7f258a575d7a97c3",
+  measurementId: "G-E4CVFL4212"
+};
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth = firebase.auth();
+const db   = firebase.firestore();
+// ─────────────────────────────────────────────────────────────────
+
+const $ = id => document.getElementById(id);
+const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
+const uid = () => Math.random().toString(36).slice(2, 9);
+const PALETTE = ['#1c3a2e','#c5912b','#a8502e','#2e7d6b','#3a6ea5','#7d5a8c','#b9743f','#6b6657','#4a7c4e','#9c6b9e'];
+
+// ── storage ──────────────────────────────────────────────────────
+const KEY = 'budget_v1';
+let mem = {}, currentUser = null;
+
+const store = {
+  async get(k) {
+    if (currentUser) {
+      try {
+        const snap = await db.collection('budgets').doc(currentUser.uid).get();
+        if (snap.exists) { const v = snap.data()[k]; if (v !== undefined) return v; }
+      } catch(e) {}
+    }
+    try { const v = localStorage.getItem(k); if (v !== null) return v; } catch(e) {}
+    return mem[k] ?? null;
+  },
+  async set(k, v) {
+    mem[k] = v;
+    try { localStorage.setItem(k, v); } catch(e) {}
+    if (currentUser) {
+      try { await db.collection('budgets').doc(currentUser.uid).set({ [k]: v }, { merge: true }); }
+      catch(e) { console.warn('Firestore write failed', e); }
+    }
+  }
+};
+
+// ── state ─────────────────────────────────────────────────────────
+let state = {
+  age: 25,
+  incomes:     [],   // [{ id, name, amt }]
+  fixedCosts:  [],   // [{ id, name, amt }]
+  allocations: [],   // [{ id, name, color, max, step, value }]
+  subs:        [],   // [{ name, amt, cat }]
+  txs:         [],   // [{ name, amt, cat, date }]
+  networth:    []    // [{ date, checking, savings, investing, roth }]
+};
+
+async function save() {
+  await store.set(KEY, JSON.stringify(state));
+  const t = $('savedTag'); t.classList.add('show');
+  clearTimeout(window._st); window._st = setTimeout(() => t.classList.remove('show'), 1400);
+}
+
+// ── tabs ──────────────────────────────────────────────────────────
+document.querySelectorAll('#tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
+    $('page-' + b.dataset.tab).classList.add('on');
+    if (b.dataset.tab === 'charts')   drawCharts();
+    if (b.dataset.tab === 'networth') renderNetWorth();
+    if (b.dataset.tab === 'goals')    projectRoth();
+  };
+});
+
+// ── core math ─────────────────────────────────────────────────────
+const subsTotal     = () => state.subs.reduce((a, s) => a + (+s.amt || 0), 0);
+const totalIncome   = () => state.incomes.reduce((a, i) => a + (+i.amt || 0), 0);
+const totalFixed    = () => state.fixedCosts.reduce((a, c) => a + (+c.amt || 0), 0);
+const expenses      = () => totalFixed() + subsTotal();
+const surplus       = () => Math.max(0, totalIncome() - expenses());
+const essentials    = () => expenses();
+const totalAllocated = () => state.allocations.reduce((a, b) => a + (+b.value || 0), 0);
+
+// Descriptions for known goal names
+const ALLOC_DESCS = {
+  'Emergency Fund': '3–6 months of expenses in a HYSA or money market fund.',
+  'Roth IRA':       'Tax-free growth. Max $7,000/yr for 2025. Index funds inside.',
+  '401(k)':         'Pre-tax investing. Always take the full employer match first.',
+  'Savings':        'General savings in a high-yield savings account.',
+  'Stock Market':   'Brokerage account — broad index funds like VTI or FXAIX.',
+  'Vacation Fund':  'Save now, travel without the guilt later.',
+  'Debt Payoff':    'Extra toward high-interest debt reduces what you pay over time.',
+  'Down Payment':   'Saving toward a home purchase.',
+};
+
+// Color presets for known goal names
+const ALLOC_COLORS = {
+  'Emergency Fund': '#2c5341',
+  'Roth IRA':       '#c5912b',
+  '401(k)':         '#c5912b',
+  'Savings':        '#2e7d6b',
+  'Stock Market':   '#3a6ea5',
+  'Vacation Fund':  '#a8502e',
+  'Debt Payoff':    '#7d5a8c',
+  'Down Payment':   '#3a6ea5',
+};
+
+// ── recalc ────────────────────────────────────────────────────────
+function recalc() {
+  $('subsTotal').value = Math.round(subsTotal());
+  $('totalIn').textContent  = fmt(totalIncome());
+  $('totalOut').textContent = fmt(expenses());
+  const s = surplus();
+  $('surplus').textContent = fmt(s);
+
+  // Read slider values back into state
+  let allocated = 0;
+  state.allocations.forEach(alloc => {
+    const slider = $('b_' + alloc.id);
+    if (slider) {
+      alloc.value = +slider.value || 0;
+      const vEl = $('v_' + alloc.id);
+      if (vEl) vEl.textContent = fmt(alloc.value);
+    }
+    allocated += alloc.value || 0;
+  });
+
+  // Meter
+  const meter = $('meter'); meter.innerHTML = '';
+  if (s > 0) {
+    state.allocations.forEach(alloc => {
+      if (!(alloc.value > 0)) return;
+      const seg = document.createElement('span');
+      seg.style.width = (alloc.value / s * 100) + '%';
+      seg.style.background = alloc.color;
+      meter.appendChild(seg);
+    });
+  }
+  $('meterPct').textContent = s > 0 ? Math.round(allocated / s * 100) + '%' : '0%';
+
+  const left = s - allocated, lo = $('leftover');
+  if (s === 0 && !state.incomes.length) {
+    lo.textContent = 'Add income sources above to get started.';
+    lo.className = 'leftover';
+  } else if (left > 0) {
+    lo.textContent = '✓ ' + fmt(left) + ' unassigned — add a savings goal or push it into investing.';
+    lo.className = 'leftover ok';
+  } else if (left < 0) {
+    lo.textContent = '⚠ Over by ' + fmt(-left) + '. Trim a bucket to match your surplus.';
+    lo.className = 'leftover over';
+  } else {
+    lo.textContent = '✓ Every dollar has a job.';
+    lo.className = 'leftover ok';
+  }
+
+  // Goals tab essentials
+  $('ms_essentials').textContent = fmt(essentials());
+  renderMilestones();
+
+  // Roth contrib label (pulled from any "Roth" allocation)
+  const rothAmt = state.allocations.filter(a => a.name.toLowerCase().includes('roth')).reduce((s, a) => s + (a.value || 0), 0);
+  $('lblContrib').textContent = fmt(rothAmt);
+}
+
+// ── render incomes ────────────────────────────────────────────────
+function renderIncomes() {
+  const ul = $('inc_list'); ul.innerHTML = '';
+  if (!state.incomes.length) {
+    ul.innerHTML = '<li class="empty">No income sources yet — add your first one above.</li>';
+  }
+  state.incomes.forEach((inc, i) => {
+    const li = document.createElement('li'); li.className = 'item';
+    const color = PALETTE[i % PALETTE.length];
+    li.innerHTML = `<span class="cdot" style="background:${color}"></span><span class="nm">${esc(inc.name)}</span><span class="am">${fmt(inc.amt)}</span><button class="del">×</button>`;
+    li.querySelector('.del').onclick = () => { state.incomes.splice(i, 1); renderIncomes(); recalc(); save(); };
+    ul.appendChild(li);
+  });
+}
+$('inc_add').onclick = () => {
+  const name = $('inc_name').value.trim(), amt = +$('inc_amt').value || 0;
+  if (!name || amt <= 0) return;
+  state.incomes.push({ id: uid(), name, amt });
+  $('inc_name').value = ''; $('inc_amt').value = '';
+  renderIncomes(); recalc(); save();
+};
+
+// ── render fixed costs ────────────────────────────────────────────
+function renderFixedCosts() {
+  const ul = $('cost_list'); ul.innerHTML = '';
+  if (!state.fixedCosts.length) {
+    ul.innerHTML = '<li class="empty">No fixed costs yet — add rent, groceries, utilities, etc.</li>';
+  }
+  state.fixedCosts.forEach((c, i) => {
+    const li = document.createElement('li'); li.className = 'item';
+    const color = PALETTE[(i + 3) % PALETTE.length];
+    li.innerHTML = `<span class="cdot" style="background:${color}"></span><span class="nm">${esc(c.name)}</span><span class="am">${fmt(c.amt)}</span><button class="del">×</button>`;
+    li.querySelector('.del').onclick = () => { state.fixedCosts.splice(i, 1); renderFixedCosts(); recalc(); save(); };
+    ul.appendChild(li);
+  });
+}
+$('cost_add').onclick = () => {
+  const name = $('cost_name').value.trim(), amt = +$('cost_amt').value || 0;
+  if (!name || amt <= 0) return;
+  state.fixedCosts.push({ id: uid(), name, amt });
+  $('cost_name').value = ''; $('cost_amt').value = '';
+  renderFixedCosts(); recalc(); save();
+};
+
+// ── render allocations ────────────────────────────────────────────
+function renderAllocations() {
+  const grid = $('alloc-grid'); grid.innerHTML = '';
+  if (!state.allocations.length) {
+    grid.innerHTML = '<p class="empty" style="grid-column:1/-1">Add savings goals above — then drag the sliders to split your surplus.</p>';
+    return;
+  }
+  state.allocations.forEach((alloc, i) => {
+    const div = document.createElement('div'); div.className = 'bucket';
+    const desc = ALLOC_DESCS[alloc.name] || ('Up to ' + fmt(alloc.max) + ' per month.');
+    div.innerHTML = `
+      <div class="top">
+        <span class="dot" style="background:${alloc.color}"></span>
+        <h4>${esc(alloc.name)}</h4>
+        <button class="bucket-del" title="Remove">×</button>
+      </div>
+      <p class="desc">${desc}</p>
+      <div class="ctl">
+        <input type="range" id="b_${alloc.id}" min="0" max="${alloc.max}" step="${alloc.step || 25}" value="${alloc.value || 0}">
+        <span class="amt" id="v_${alloc.id}">${fmt(alloc.value || 0)}</span>
+      </div>`;
+    div.querySelector('.bucket-del').onclick = () => {
+      state.allocations.splice(i, 1);
+      renderAllocations(); recalc(); save();
+    };
+    div.querySelector('input[type=range]').addEventListener('input', () => { recalc(); save(); });
+    grid.appendChild(div);
+  });
+}
+$('alloc_add').onclick = () => {
+  const name = $('alloc_name').value.trim(), max = +$('alloc_max').value || 0;
+  const step = +$('alloc_step').value || 25;
+  if (!name || max <= 0) return;
+  const color = ALLOC_COLORS[name] || PALETTE[state.allocations.length % PALETTE.length];
+  state.allocations.push({ id: uid(), name, color, max, step, value: 0 });
+  $('alloc_name').value = ''; $('alloc_max').value = '';
+  renderAllocations(); recalc(); save();
+};
+
+// ── subscriptions ─────────────────────────────────────────────────
+const SUBCATS = ['Streaming','Music','Software / tools','Phone','Gym / fitness','Cloud / storage','Other'];
+function renderSubs() {
+  const ul = $('sub_list'); ul.innerHTML = '';
+  if (!state.subs.length) { ul.innerHTML = '<li class="empty">No subscriptions yet. Add Spotify, your phone bill, etc.</li>'; }
+  state.subs.forEach((s, i) => {
+    const li = document.createElement('li'); li.className = 'item';
+    li.innerHTML = `<span class="cdot" style="background:${catColor(s.cat,'sub')}"></span><span class="nm">${esc(s.name)}</span><span class="ct">${esc(s.cat)}</span><span class="am">${fmt(s.amt)}</span><button class="del">×</button>`;
+    li.querySelector('.del').onclick = () => { state.subs.splice(i, 1); renderSubs(); recalc(); save(); };
+    ul.appendChild(li);
+  });
+  $('sub_total_display').textContent = fmt(subsTotal());
+  $('sub_annual').textContent = fmt(subsTotal() * 12) + '/yr';
+}
+$('sub_add').onclick = () => {
+  const name = $('sub_name').value.trim(), amt = +$('sub_amt').value || 0, cat = $('sub_cat').value;
+  if (!name || amt <= 0) return;
+  state.subs.push({ name, amt, cat });
+  $('sub_name').value = ''; $('sub_amt').value = '';
+  renderSubs(); recalc(); save();
+};
+
+// ── spending log ──────────────────────────────────────────────────
+const TXCATS = ['Food / dining','Transport / gas','Shopping','Entertainment','Health','Subscriptions','Personal care','Other'];
+function thisMonth() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function renderTxs() {
+  const ul = $('tx_list'); ul.innerHTML = '';
+  const sorted = [...state.txs].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (!sorted.length) { ul.innerHTML = '<li class="empty">No spending logged yet. Start adding transactions — that\'s how the leaks show up.</li>'; }
+  sorted.forEach(t => {
+    const idx = state.txs.indexOf(t);
+    const li = document.createElement('li'); li.className = 'item';
+    li.innerHTML = `<span class="cdot" style="background:${catColor(t.cat,'tx')}"></span><span class="nm">${esc(t.name)}<span style="font-weight:400;color:var(--muted);font-size:12px;display:block">${t.date||''}</span></span><span class="ct">${esc(t.cat)}</span><span class="am">${fmt(t.amt)}</span><button class="del">×</button>`;
+    li.querySelector('.del').onclick = () => { state.txs.splice(idx, 1); renderTxs(); drawCharts(); save(); };
+    ul.appendChild(li);
+  });
+  const mt = state.txs.filter(t => (t.date || '').startsWith(thisMonth())).reduce((a, t) => a + (+t.amt || 0), 0);
+  $('tx_month_total').textContent = fmt(mt);
+}
+$('tx_add').onclick = () => {
+  const name = $('tx_name').value.trim(), amt = +$('tx_amt').value || 0, cat = $('tx_cat').value;
+  let date = $('tx_date').value; if (!date) { date = new Date().toISOString().slice(0, 10); }
+  if (!name || amt <= 0) return;
+  state.txs.push({ name, amt, cat, date });
+  $('tx_name').value = ''; $('tx_amt').value = '';
+  renderTxs(); drawCharts(); save();
+};
+
+// ── helpers ───────────────────────────────────────────────────────
+function catColor(cat, type) {
+  const arr = type === 'sub' ? SUBCATS : TXCATS;
+  const i = arr.indexOf(cat); return PALETTE[(i < 0 ? 7 : i) % PALETTE.length];
+}
+function esc(s) { return (s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// ── milestones ────────────────────────────────────────────────────
+function renderMilestones() {
+  const e = essentials();
+  const emAlloc = state.allocations.filter(a => a.name.toLowerCase().includes('emergency')).reduce((s, a) => s + (a.value || 0), 0) || 1;
+  const rungs = [
+    { lbl: 'Starter cushion', amt: 1000 },
+    { lbl: '3 months of expenses', amt: Math.round(e * 3 / 100) * 100 },
+    { lbl: '6 months of expenses', amt: Math.round(e * 6 / 100) * 100 },
+  ];
+  const list = $('msList'); list.innerHTML = '';
+  rungs.forEach((r, i) => {
+    const months = Math.max(1, Math.ceil(r.amt / emAlloc));
+    const div = document.createElement('div'); div.className = 'ms';
+    div.innerHTML = `<span class="num">${i + 1}</span><div class="txt"><b>${r.lbl}</b><span>~${months} month${months === 1 ? '' : 's'} at ${fmt(emAlloc)}/mo to your emergency fund</span></div><span class="goal">${fmt(r.amt)}</span>`;
+    list.appendChild(div);
+  });
+}
+
+// ── charts ────────────────────────────────────────────────────────
+function drawCharts() {
+  $('s_in').textContent  = fmt(totalIncome());
+  $('s_out').textContent = fmt(expenses());
+  $('s_save').textContent = fmt(state.allocations.reduce((a, b) => a + (b.value || 0), 0));
+  drawDonut(); drawBars(); drawTrend();
+}
+
+function drawDonut() {
+  const segs = [];
+  const fc = totalFixed();
+  if (fc > 0)        segs.push({ label: 'Fixed costs',   value: fc,        color: '#2e7d6b' });
+  const st = subsTotal();
+  if (st > 0)        segs.push({ label: 'Subscriptions', value: st,        color: '#c5912b' });
+  state.allocations.forEach(a => { if (a.value > 0) segs.push({ label: a.name, value: a.value, color: a.color }); });
+  const s = surplus(), allocated = totalAllocated(), left = Math.max(0, s - allocated);
+  if (left > 0)      segs.push({ label: 'Unassigned',    value: left,      color: '#6b6657' });
+
+  const total = segs.reduce((a, s) => a + s.value, 0) || 1;
+  const svg = $('donut'); svg.innerHTML = '';
+  const cx = 110, cy = 110, r = 78, C = 2 * Math.PI * r, ns = 'http://www.w3.org/2000/svg';
+  let off = 0;
+  segs.forEach(s => {
+    if (s.value <= 0) return;
+    const len = s.value / total * C;
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', r);
+    c.setAttribute('fill', 'none'); c.setAttribute('stroke', s.color); c.setAttribute('stroke-width', '30');
+    c.setAttribute('stroke-dasharray', len + ' ' + (C - len));
+    c.setAttribute('stroke-dashoffset', -off);
+    c.setAttribute('transform', 'rotate(-90 ' + cx + ' ' + cy + ')');
+    svg.appendChild(c); off += len;
+  });
+  const t1 = document.createElementNS(ns, 'text');
+  t1.setAttribute('x', cx); t1.setAttribute('y', cy - 2); t1.setAttribute('text-anchor', 'middle');
+  t1.setAttribute('font-family', 'Fraunces'); t1.setAttribute('font-size', '22'); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', '#1a1f1a');
+  t1.textContent = fmt(totalIncome()); svg.appendChild(t1);
+  const t2 = document.createElementNS(ns, 'text');
+  t2.setAttribute('x', cx); t2.setAttribute('y', cy + 16); t2.setAttribute('text-anchor', 'middle');
+  t2.setAttribute('font-family', 'Archivo'); t2.setAttribute('font-size', '10'); t2.setAttribute('fill', '#6b6657');
+  t2.textContent = 'total in / mo'; svg.appendChild(t2);
+  const lg = $('donutLegend'); lg.innerHTML = '';
+  segs.forEach(s => { if (s.value <= 0) return; const d = document.createElement('div'); d.className = 'lg'; d.innerHTML = `<i style="background:${s.color}"></i>${s.label}<span class="lv">${fmt(s.value)}</span>`; lg.appendChild(d); });
+}
+
+function drawBars() {
+  const cats = {};
+  state.fixedCosts.forEach(c => { cats[c.name] = (cats[c.name] || 0) + (+c.amt || 0); });
+  state.subs.forEach(s => { cats['Sub: ' + s.cat] = (cats['Sub: ' + s.cat] || 0) + (+s.amt || 0); });
+  state.txs.filter(t => (t.date || '').startsWith(thisMonth())).forEach(t => { cats[t.cat] = (cats[t.cat] || 0) + (+t.amt || 0); });
+  const entries = Object.entries(cats).filter(([,v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 9);
+  const svg = $('bars'); svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg';
+  if (!entries.length) {
+    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', 150); t.setAttribute('y', 120);
+    t.setAttribute('text-anchor', 'middle'); t.setAttribute('fill', '#6b6657'); t.setAttribute('font-size', '12');
+    t.textContent = 'Add fixed costs or spending to see the breakdown'; svg.appendChild(t); return;
+  }
+  const max = Math.max(...entries.map(e => e[1]));
+  const rowH = 24, gap = 3, startY = 4, labelW = 118, barMax = 300 - labelW - 46;
+  svg.setAttribute('viewBox', '0 0 300 ' + (entries.length * (rowH + gap) + 8));
+  entries.forEach((e, i) => {
+    const y = startY + i * (rowH + gap), w = Math.max(2, e[1] / max * barMax);
+    const lab = document.createElementNS(ns, 'text');
+    lab.setAttribute('x', 0); lab.setAttribute('y', y + rowH / 2 + 4);
+    lab.setAttribute('font-size', '10.5'); lab.setAttribute('fill', '#1a1f1a'); lab.setAttribute('font-weight', '600');
+    lab.textContent = e[0].length > 17 ? e[0].slice(0, 16) + '…' : e[0]; svg.appendChild(lab);
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', labelW); rect.setAttribute('y', y); rect.setAttribute('width', w);
+    rect.setAttribute('height', rowH); rect.setAttribute('rx', 4); rect.setAttribute('fill', PALETTE[i % PALETTE.length]); svg.appendChild(rect);
+    const val = document.createElementNS(ns, 'text');
+    val.setAttribute('x', labelW + w + 5); val.setAttribute('y', y + rowH / 2 + 4);
+    val.setAttribute('font-size', '10.5'); val.setAttribute('fill', '#6b6657');
+    val.setAttribute('font-family', 'Fraunces'); val.setAttribute('font-weight', '600');
+    val.textContent = fmt(e[1]); svg.appendChild(val);
+  });
+}
+
+function drawTrend() {
+  const byMonth = {};
+  state.txs.forEach(t => { const m = (t.date || '').slice(0, 7); if (!m) return; byMonth[m] = (byMonth[m] || 0) + (+t.amt || 0); });
+  const cm = thisMonth(); if (!(cm in byMonth)) byMonth[cm] = 0;
+  const subs = subsTotal();
+  const months = Object.keys(byMonth).sort().slice(-6);
+  const data = months.map(m => ({ m, total: byMonth[m] + subs }));
+  const svg = $('trend'); svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg', W = 600, H = 220, padL = 40, padB = 34, padT = 14;
+  const max = Math.max(1, ...data.map(d => d.total));
+  const bw = Math.min(70, (W - padL - 20) / data.length - 14);
+  const step = (W - padL - 20) / data.length;
+  const ax = document.createElementNS(ns, 'line');
+  ax.setAttribute('x1', padL); ax.setAttribute('x2', W - 10); ax.setAttribute('y1', H - padB); ax.setAttribute('y2', H - padB);
+  ax.setAttribute('stroke', '#1a1f1a'); ax.setAttribute('stroke-width', '1.5'); svg.appendChild(ax);
+  data.forEach((d, i) => {
+    const x = padL + i * step + step / 2 - bw / 2, h = (d.total / max) * (H - padB - padT), y = H - padB - h;
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', bw); rect.setAttribute('height', h);
+    rect.setAttribute('rx', 5); rect.setAttribute('fill', i === data.length - 1 ? '#1c3a2e' : '#c5912b'); svg.appendChild(rect);
+    const v = document.createElementNS(ns, 'text');
+    v.setAttribute('x', x + bw / 2); v.setAttribute('y', y - 5); v.setAttribute('text-anchor', 'middle');
+    v.setAttribute('font-size', '11'); v.setAttribute('font-family', 'Fraunces'); v.setAttribute('font-weight', '600'); v.setAttribute('fill', '#1a1f1a');
+    v.textContent = fmt(d.total); svg.appendChild(v);
+    const lbl = document.createElementNS(ns, 'text');
+    lbl.setAttribute('x', x + bw / 2); lbl.setAttribute('y', H - padB + 18); lbl.setAttribute('text-anchor', 'middle');
+    lbl.setAttribute('font-size', '10.5'); lbl.setAttribute('fill', '#6b6657');
+    const dt = new Date(d.m + '-01'); lbl.textContent = dt.toLocaleString('en-US', { month: 'short' }) + " '" + d.m.slice(2, 4); svg.appendChild(lbl);
+  });
+}
+
+// ── net worth ─────────────────────────────────────────────────────
+function lastSunday() { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return d.toISOString().slice(0, 10); }
+
+function drawLine(svg, data, color) {
+  const ns = 'http://www.w3.org/2000/svg'; svg.innerHTML = '';
+  const vb = svg.getAttribute('viewBox').split(' ').map(Number), W = vb[2], H = vb[3];
+  const padL = 10, padR = 14, padT = 18, padB = 22;
+  if (!data.length) {
+    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', W / 2); t.setAttribute('y', H / 2);
+    t.setAttribute('text-anchor', 'middle'); t.setAttribute('fill', '#6b6657'); t.setAttribute('font-size', '12');
+    t.textContent = 'Add a snapshot to start'; svg.appendChild(t); return;
+  }
+  const vals = data.map(d => d.value);
+  let mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * 0.18;
+  if (pad === 0) pad = Math.max(10, mx * 0.15);
+  let yMin = Math.max(0, mn - pad), yMax = mx + pad; if (yMax === yMin) yMax = yMin + 10;
+  const n = data.length;
+  const x = i => n === 1 ? W / 2 : padL + (i / (n - 1)) * (W - padL - padR);
+  const y = v => H - padB - ((v - yMin) / (yMax - yMin)) * (H - padT - padB);
+  const base = document.createElementNS(ns, 'line');
+  base.setAttribute('x1', padL); base.setAttribute('x2', W - padR); base.setAttribute('y1', H - padB); base.setAttribute('y2', H - padB);
+  base.setAttribute('stroke', '#d6cfbb'); base.setAttribute('stroke-width', '1'); svg.appendChild(base);
+  if (n > 1) {
+    let dA = 'M' + x(0) + ',' + (H - padB); data.forEach((d, i) => dA += ' L' + x(i) + ',' + y(d.value)); dA += ' L' + x(n - 1) + ',' + (H - padB) + ' Z';
+    const area = document.createElementNS(ns, 'path'); area.setAttribute('d', dA); area.setAttribute('fill', color); area.setAttribute('opacity', '.14'); svg.appendChild(area);
+    let dL = 'M' + x(0) + ',' + y(data[0].value); data.forEach((d, i) => { if (i) dL += ' L' + x(i) + ',' + y(d.value); });
+    const line = document.createElementNS(ns, 'path'); line.setAttribute('d', dL); line.setAttribute('fill', 'none'); line.setAttribute('stroke', color); line.setAttribute('stroke-width', '2.5'); line.setAttribute('stroke-linejoin', 'round'); line.setAttribute('stroke-linecap', 'round'); svg.appendChild(line);
+  }
+  data.forEach((d, i) => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', x(i)); c.setAttribute('cy', y(d.value)); c.setAttribute('r', n > 14 ? 2 : 3.2); c.setAttribute('fill', color); svg.appendChild(c); });
+  const last = data[n - 1];
+  const lt = document.createElementNS(ns, 'text');
+  lt.setAttribute('x', n === 1 ? W / 2 : W - padR); lt.setAttribute('y', Math.max(12, y(last.value) - 8));
+  lt.setAttribute('text-anchor', n === 1 ? 'middle' : 'end'); lt.setAttribute('font-family', 'Fraunces'); lt.setAttribute('font-weight', '600'); lt.setAttribute('font-size', '13'); lt.setAttribute('fill', '#1a1f1a');
+  lt.textContent = fmt(last.value); svg.appendChild(lt);
+}
+
+function nwSorted() { return [...state.networth].sort((a, b) => (a.date || '').localeCompare(b.date || '')); }
+
+function renderNetWorth() {
+  const s = nwSorted(), n = s.length;
+  const totalSeries = s.map(e => ({ date: e.date, value: (+e.checking||0)+(+e.savings||0)+(+e.investing||0)+(+e.roth||0) }));
+  drawLine($('nw_total_chart'), totalSeries, '#1c3a2e');
+  drawLine($('nw_chk_chart'),  s.map(e => ({ date: e.date, value: +e.checking||0 })), '#3a6ea5');
+  drawLine($('nw_sav_chart'),  s.map(e => ({ date: e.date, value: +e.savings||0  })), '#2e7d6b');
+  drawLine($('nw_inv_chart'),  s.map(e => ({ date: e.date, value: +e.investing||0})), '#c5912b');
+  drawLine($('nw_roth_chart'), s.map(e => ({ date: e.date, value: +e.roth||0      })), '#7d5a8c');
+  const cur = n ? totalSeries[n - 1].value : 0;
+  $('nw_total_now').textContent = fmt(cur);
+  $('nw_chk_now').textContent  = fmt(n ? s[n-1].checking||0  : 0);
+  $('nw_sav_now').textContent  = fmt(n ? s[n-1].savings||0   : 0);
+  $('nw_inv_now').textContent  = fmt(n ? s[n-1].investing||0 : 0);
+  $('nw_roth_now').textContent = fmt(n ? s[n-1].roth||0      : 0);
+  const chg = $('nw_change');
+  if (n >= 2) {
+    const prev = totalSeries[n-2].value, diff = cur - prev, pct = prev ? diff/prev*100 : 0, up = diff >= 0;
+    chg.innerHTML = (up ? '▲ ' : '▼ ') + fmt(Math.abs(diff)) + ' (' + (up?'+':'−') + Math.abs(pct).toFixed(1) + '%) since last snapshot';
+    chg.className = 'nw-change ' + (up ? 'up' : 'down');
+  } else if (n === 1) {
+    chg.textContent = 'First snapshot saved — add another next week to see the trend.';
+    chg.className = 'nw-change';
+  } else {
+    chg.textContent = 'No snapshots yet.'; chg.className = 'nw-change';
+  }
+  renderNwHistory(s);
+}
+
+function renderNwHistory(s) {
+  const ul = $('nw_history'); ul.innerHTML = '';
+  if (!s.length) { ul.innerHTML = '<li class="empty">No snapshots yet. Save your first one above.</li>'; return; }
+  [...s].reverse().forEach(e => {
+    const total = (+e.checking||0)+(+e.savings||0)+(+e.investing||0)+(+e.roth||0);
+    const li = document.createElement('li'); li.className = 'item';
+    li.innerHTML = `<span class="nm">${e.date}<span style="font-weight:400;color:var(--muted);font-size:11.5px;display:block">Chk ${fmt(e.checking||0)} · Sav ${fmt(e.savings||0)} · Inv ${fmt(e.investing||0)} · Roth ${fmt(e.roth||0)}</span></span><span class="am">${fmt(total)}</span><button class="del">×</button>`;
+    li.querySelector('.del').onclick = () => { const i = state.networth.findIndex(x => x.date === e.date); if (i >= 0) state.networth.splice(i, 1); renderNetWorth(); save(); };
+    ul.appendChild(li);
+  });
+}
+
+function prefillNw() {
+  const s = nwSorted(), last = s[s.length - 1];
+  $('nw_date').value = lastSunday();
+  if (last) { $('nw_checking').value = last.checking||''; $('nw_savings').value = last.savings||''; $('nw_investing').value = last.investing||''; $('nw_roth').value = last.roth||''; }
+}
+$('nw_add').onclick = () => {
+  const date = $('nw_date').value || lastSunday();
+  const entry = { date, checking:+$('nw_checking').value||0, savings:+$('nw_savings').value||0, investing:+$('nw_investing').value||0, roth:+$('nw_roth').value||0 };
+  const idx = state.networth.findIndex(x => x.date === date);
+  if (idx >= 0) state.networth[idx] = entry; else state.networth.push(entry);
+  renderNetWorth(); save();
+};
+
+// ── roth projector ────────────────────────────────────────────────
+function projectRoth() {
+  const monthly = state.allocations.filter(a => a.name.toLowerCase().includes('roth')).reduce((s, a) => s + (a.value || 0), 0);
+  const currentAge = state.age || 25;
+  const years = +$('years').value;
+  const rate  = +$('rate').value / 100;
+  $('ageSlider').value = currentAge;
+  $('lblAge').textContent   = currentAge;
+  $('lblYears').textContent = years;
+  $('lblRate').textContent  = (+$('rate').value) + '%';
+  $('lblContrib').textContent = fmt(monthly);
+  const r = rate / 12, n = years * 12;
+  const fv = r > 0 ? monthly * ((Math.pow(1 + r, n) - 1) / r) : monthly * n;
+  const contributed = monthly * n, growth = fv - contributed;
+  $('fv').textContent  = fmt(fv);
+  $('fvSub').textContent = fmt(contributed) + ' of your money + ' + fmt(growth) + ' in growth, by age ' + (currentAge + years) + '.';
+  drawRothChart(years, monthly, r);
+}
+
+function drawRothChart(years, monthly, r) {
+  const svg = $('chart'); svg.innerHTML = '';
+  const W = 400, H = 240, padL = 8, padR = 8, padT = 12, padB = 22, ns = 'http://www.w3.org/2000/svg';
+  const pts = []; let maxV = 1;
+  for (let y = 0; y <= years; y++) {
+    const m = y * 12, con = monthly * m;
+    const fv = r > 0 ? monthly * ((Math.pow(1 + r, m) - 1) / r) : monthly * m;
+    pts.push({ con, fv }); if (fv > maxV) maxV = fv;
+  }
+  const x = i => padL + (i / years) * (W - padL - padR), yv = v => H - padB - (v / maxV) * (H - padT - padB);
+  let dT = 'M' + x(0) + ',' + yv(0); pts.forEach((p, i) => dT += ' L' + x(i) + ',' + yv(p.fv)); dT += ' L' + x(years) + ',' + yv(0) + ' Z';
+  const aT = document.createElementNS(ns, 'path'); aT.setAttribute('d', dT); aT.setAttribute('fill', '#1c3a2e'); aT.setAttribute('opacity', '.92'); svg.appendChild(aT);
+  let dC = 'M' + x(0) + ',' + yv(0); pts.forEach((p, i) => dC += ' L' + x(i) + ',' + yv(p.con)); dC += ' L' + x(years) + ',' + yv(0) + ' Z';
+  const aC = document.createElementNS(ns, 'path'); aC.setAttribute('d', dC); aC.setAttribute('fill', '#e0b85a'); svg.appendChild(aC);
+  const base = document.createElementNS(ns, 'line');
+  base.setAttribute('x1', padL); base.setAttribute('x2', W - padR); base.setAttribute('y1', yv(0)); base.setAttribute('y2', yv(0));
+  base.setAttribute('stroke', '#1a1f1a'); base.setAttribute('stroke-width', '1.5'); svg.appendChild(base);
+  [0, Math.round(years / 2), years].forEach(yr => {
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', x(yr)); t.setAttribute('y', H - 6); t.setAttribute('font-size', '10'); t.setAttribute('fill', '#6b6657');
+    t.setAttribute('text-anchor', yr === 0 ? 'start' : yr === years ? 'end' : 'middle');
+    t.textContent = 'age ' + ((state.age || 25) + yr); svg.appendChild(t);
+  });
+}
+
+// ── export / import ───────────────────────────────────────────────
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'budget-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const s = JSON.parse(reader.result);
+      state.age         = s.age         || 25;
+      state.incomes     = s.incomes     || [];
+      state.fixedCosts  = s.fixedCosts  || [];
+      state.allocations = s.allocations || [];
+      state.subs        = s.subs        || [];
+      state.txs         = s.txs         || [];
+      state.networth    = s.networth    || [];
+      renderIncomes(); renderFixedCosts(); renderAllocations();
+      renderSubs(); renderTxs(); recalc(); projectRoth(); renderNetWorth(); prefillNw();
+      save(); alert('Backup imported ✓');
+    } catch(err) { alert('Could not read that file. Make sure it\'s a backup from this dashboard.'); }
+    $('importFile').value = '';
+  };
+  reader.readAsText(f);
+};
+
+// ── combo dropdowns ───────────────────────────────────────────────
+function initCombo(inputId, listId) {
+  const input = $(inputId), list = $(listId);
+  if (!input || !list) return;
+  const items = Array.from(list.querySelectorAll('li'));
+
+  function filterAndShow(q) {
+    const query = q.toLowerCase().trim();
+    let any = false;
+    items.forEach(li => {
+      const match = !query || li.textContent.toLowerCase().includes(query);
+      li.style.display = match ? '' : 'none';
+      if (match) any = true;
+    });
+    list.classList.toggle('open', any);
+    list.querySelectorAll('.combo-active').forEach(li => li.classList.remove('combo-active'));
+  }
+
+  input.addEventListener('focus', () => filterAndShow(input.value));
+  input.addEventListener('input', () => filterAndShow(input.value));
+  input.addEventListener('blur',  () => setTimeout(() => list.classList.remove('open'), 160));
+
+  items.forEach(li => {
+    li.addEventListener('mousedown', e => {
+      e.preventDefault();
+      input.value = li.textContent.trim();
+      list.classList.remove('open');
+    });
+  });
+
+  input.addEventListener('keydown', e => {
+    const visible = items.filter(li => li.style.display !== 'none');
+    const active  = list.querySelector('.combo-active');
+    const idx     = visible.indexOf(active);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (active) active.classList.remove('combo-active');
+      const next = visible[Math.min(idx + 1, visible.length - 1)];
+      if (next) { next.classList.add('combo-active'); next.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (active) active.classList.remove('combo-active');
+      const prev = visible[Math.max(idx - 1, 0)];
+      if (prev) { prev.classList.add('combo-active'); prev.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'Enter' && active) {
+      e.preventDefault();
+      input.value = active.textContent.trim();
+      list.classList.remove('open');
+      active.classList.remove('combo-active');
+    } else if (e.key === 'Escape') {
+      list.classList.remove('open');
+    }
+  });
+}
+initCombo('inc_name',   'inc_combo');
+initCombo('cost_name',  'cost_combo');
+initCombo('alloc_name', 'alloc_combo');
+
+// ── auth ──────────────────────────────────────────────────────────
+let authMode = 'signin';
+
+function setAuthMode(mode) {
+  authMode = mode;
+  $('tabSignin').classList.toggle('on', mode === 'signin');
+  $('tabSignup').classList.toggle('on', mode === 'signup');
+  $('nameField').style.display  = mode === 'signup' ? '' : 'none';
+  $('resetRow').style.display   = mode === 'signin' ? '' : 'none';
+  $('authSubmit').textContent   = mode === 'signin' ? 'Sign In' : 'Create Account';
+  $('authError').style.display  = 'none';
+  $('authPassword').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+}
+
+function friendlyError(code) {
+  return ({
+    'auth/wrong-password':        'Incorrect password. Try again or reset it below.',
+    'auth/invalid-credential':    'Incorrect email or password.',
+    'auth/user-not-found':        'No account found with that email.',
+    'auth/email-already-in-use':  'That email is already registered — sign in instead.',
+    'auth/weak-password':         'Password must be at least 6 characters.',
+    'auth/invalid-email':         'Please enter a valid email address.',
+    'auth/too-many-requests':     'Too many attempts. Wait a moment and try again.',
+    'auth/network-request-failed':'Network error — check your connection.',
+  }[code]) || 'Something went wrong. Try again.';
+}
+
+$('authSubmit').onclick = async () => {
+  const email    = $('authEmail').value.trim();
+  const password = $('authPassword').value;
+  const name     = $('authName').value.trim();
+  const errEl    = $('authError');
+  errEl.style.display = 'none';
+
+  if (!email || !password) { errEl.textContent = 'Please fill in all fields.'; errEl.style.display = ''; return; }
+  if (authMode === 'signup' && !name) { errEl.textContent = 'Please enter your name.'; errEl.style.display = ''; return; }
+
+  $('authSubmit').disabled = true;
+  $('authSubmit').textContent = authMode === 'signin' ? 'Signing in…' : 'Creating account…';
+
+  try {
+    if (authMode === 'signup') {
+      const cred = await auth.createUserWithEmailAndPassword(email, password);
+      await cred.user.updateProfile({ displayName: name });
+    } else {
+      await auth.signInWithEmailAndPassword(email, password);
+    }
+  } catch(e) {
+    errEl.textContent = friendlyError(e.code);
+    errEl.style.display = '';
+    $('authSubmit').disabled = false;
+    $('authSubmit').textContent = authMode === 'signin' ? 'Sign In' : 'Create Account';
+  }
+};
+
+// Allow Enter key to submit
+['authName','authEmail','authPassword'].forEach(id => {
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('authSubmit').click(); });
+});
+
+$('resetLink').onclick = async e => {
+  e.preventDefault();
+  const email = $('authEmail').value.trim();
+  if (!email) { $('authError').textContent = 'Enter your email above first.'; $('authError').style.display = ''; return; }
+  try { await auth.sendPasswordResetEmail(email); alert('Password reset email sent — check your inbox.'); }
+  catch(e) { alert('Could not send reset email: ' + friendlyError(e.code)); }
+};
+
+$('signOutBtn').onclick = () => auth.signOut();
+
+// ── auth state gate ───────────────────────────────────────────────
+let appInited = false;
+auth.onAuthStateChanged(async user => {
+  if (user) {
+    currentUser = user;
+    $('loginOverlay').style.display = 'none';
+    $('appWrap').style.display = '';
+
+    const name = user.displayName || user.email.split('@')[0];
+    $('headerName').textContent = name + (name.slice(-1).toLowerCase() === 's' ? "'" : "'s");
+    document.title = name + "'s Budget Dashboard";
+    $('userEmail').textContent = user.email || '';
+    if (user.photoURL) { $('userPhoto').src = user.photoURL; $('userPhoto').style.display = ''; }
+
+    if (!appInited) { appInited = true; await init(); }
+  } else {
+    currentUser = null;
+    appInited = false;
+    $('loginOverlay').style.display = '';
+    $('appWrap').style.display = 'none';
+    setAuthMode('signin');
+  }
+});
+
+// ── init ──────────────────────────────────────────────────────────
+function applyState(s) {
+  state.age         = s.age         || 25;
+  state.incomes     = s.incomes     || [];
+  state.fixedCosts  = s.fixedCosts  || [];
+  state.allocations = s.allocations || [];
+  state.subs        = s.subs        || [];
+  state.txs         = s.txs         || [];
+  state.networth    = s.networth    || [];
+}
+
+function renderAll() {
+  if (!$('tx_date').value) $('tx_date').value = new Date().toISOString().slice(0, 10);
+  $('ageSlider').value = state.age || 25;
+  renderIncomes(); renderFixedCosts(); renderAllocations();
+  renderSubs(); renderTxs(); recalc(); projectRoth(); renderNetWorth(); prefillNw();
+}
+
+async function init() {
+  // 1. Read localStorage synchronously — renders the app instantly with no network wait
+  const localRaw = (() => { try { return localStorage.getItem(KEY); } catch(e) { return null; } })();
+  if (localRaw) { try { applyState(JSON.parse(localRaw)); } catch(e) {} }
+  renderAll();
+
+  // 2. Background Firestore sync — if the cloud has newer data (e.g. saved from another device),
+  //    update localStorage and re-render silently
+  if (currentUser) {
+    try {
+      const snap = await db.collection('budgets').doc(currentUser.uid).get();
+      if (snap.exists) {
+        const cloudRaw = snap.data()[KEY];
+        if (cloudRaw && cloudRaw !== localRaw) {
+          try {
+            applyState(JSON.parse(cloudRaw));
+            try { localStorage.setItem(KEY, cloudRaw); } catch(e) {}
+            renderAll();
+          } catch(e) {}
+        }
+      }
+    } catch(e) {}
+  }
+}
+
+// ── age slider wiring ─────────────────────────────────────────────
+$('ageSlider').addEventListener('input', () => { state.age = +$('ageSlider').value; projectRoth(); save(); });
+['years','rate'].forEach(id => $(id).addEventListener('input', projectRoth));
+</script>
+</body>
+</html>
